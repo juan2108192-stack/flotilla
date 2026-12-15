@@ -1,0 +1,5 @@
+FLOTILLA v1.0
+1) Reglas: Firebase > Firestore > Rules: pega reglas_firestore.txt y Publish.
+2) Subir a un repositorio NUEVO de GitHub (Pages): index.html, config.js, sw.js, manifest.webmanifest, icons/.
+3) Entrar con la cuenta de dueno. Crea operadores en la pestana Operadores.
+4) Pestana Tarifas: captura el pago por TOUR, TRANSFER y PICKUPS.
