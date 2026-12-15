@@ -37,14 +37,14 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fm=n=>"$"+Number(n||0).toLocaleString("es-MX",{maximumFractionDigits:2});
 const fh=t=>t?new Date(t).toLocaleString("es-MX",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"}):"";
 const nu=n=>Number(n||0).toLocaleString("es-MX");
-let U=null,ROL=null,NOM="",tab="",subs=[],pend=false,aviso="";
+let U=null,ROL=null,NOM="",UNI="",tab="",subs=[],pend=false,aviso="";
 const S={serv:[],carg:[],mant:[],docs:[],tar:{},pagos:[],users:[],uni:{}};
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3500)}
 const er=e=>toast("Error: "+(e.code||e.message));
 function comprimir(f){return new Promise((ok,no)=>{const im=new Image(),r=new FileReader();r.onload=()=>{im.onload=()=>{const k=Math.min(1,800/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",.6))};im.onerror=no;im.src=r.result};r.onerror=no;r.readAsDataURL(f)})}
 async function foto(id){const f=$(id)&&$(id).files[0];if(!f)return "";const data=await comprimir(f);const ref=doc(collection(db,"fotos"));setDoc(ref,{data,opUid:U.uid,t:Date.now()}).catch(er);return ref.id}
 const uNom=id=>{const u=UNIDADES.find(x=>x.id==id);return u?u.nombre+" · "+u.placa:id};
-const optU=()=>UNIDADES.map(u=>`<option value="${u.id}">${esc(u.nombre)} (${u.placa})</option>`).join("");
+const optU=()=>UNIDADES.filter(u=>ROL!="operador"||!UNI||u.id==UNI).map(u=>`<option value="${u.id}">${esc(u.nombre)} (${u.placa})</option>`).join("");
 const optT=()=>TIPOS.map(t=>`<option>${t}</option>`).join("");
 function kmAct(u){let m=0;S.serv.filter(s=>s.unidad==u).forEach(s=>m=Math.max(m,s.kmIni||0,s.kmFin||0));S.carg.filter(c=>c.unidad==u).forEach(c=>m=Math.max(m,c.km||0));S.mant.filter(x=>x.unidad==u).forEach(x=>m=Math.max(m,x.km||0));return m}
 function aceite(u){const l=S.mant.filter(x=>x.unidad==u&&x.tipo=="Aceite").reduce((a,x)=>Math.max(a,x.km||0),0);if(!l)return{txt:"Sin cambio registrado",c:"gr"};const prox=l+ACEITE_KM,rest=prox-kmAct(u);return{prox,rest,txt:rest<=0?`Vencido por ${nu(-rest)} km`:`Faltan ${nu(rest)} km (próximo ${nu(prox)})`,c:rest<=0?"rj":rest<=AVISO_ACEITE_KM?"o":"g"}}
@@ -73,7 +73,7 @@ function suscribir(){subs.forEach(u=>u());subs=[];
  }}
 document.addEventListener("focusout",()=>setTimeout(()=>{if(pend&&!(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))){pend=false;render()}},400));
 onAuthStateChanged(auth,async u=>{U=u;ROL=null;subs.forEach(x=>x());subs=[];aviso="";
- if(u){try{const d=await getDoc(doc(db,"usuarios",u.uid));if(d.exists()){ROL=d.data().rol;NOM=d.data().nombre||u.email}else aviso="Esta cuenta no tiene documento en 'usuarios'. Avisa al dueño."}catch(e){aviso="No se pudo leer el perfil: "+(e.code||e.message)}
+ if(u){try{const d=await getDoc(doc(db,"usuarios",u.uid));if(d.exists()){ROL=d.data().rol;NOM=d.data().nombre||u.email;UNI=d.data().unidad||""}else aviso="Esta cuenta no tiene documento en 'usuarios'. Avisa al dueño."}catch(e){aviso="No se pudo leer el perfil: "+(e.code||e.message)}
   if(ROL!="dueno"&&ROL!="operador"&&ROL){aviso="Rol no válido: "+ROL;ROL=null}
   if(ROL){tab=ROL=="dueno"?"resumen":"servicio";suscribir()}}
  render()});
@@ -111,9 +111,10 @@ V.quincenas=()=>{const Q=quincenas(),q=Q.find(x=>x.k==qSel)||Q[0],ops=S.users.fi
  return `<div class="card"><h2>Quincena</h2><select onchange="A.q(this.value)">${Q.map(x=>`<option value="${x.k}" ${x.k==q.k?"selected":""}>${x.lab}</option>`).join("")}</select></div>${ops.map(o=>{const m=S.serv.filter(s=>s.opUid==o.id&&enQ(s,q)),t=m.reduce((a,s)=>a+(s.pago||0),0),p=S.pagos.filter(x=>x.opUid==o.id&&x.q==q.k),pg=p.reduce((a,x)=>a+x.monto,0),por=t-pg,por2={};m.forEach(s=>por2[s.tipo]=(por2[s.tipo]||0)+1);
  return `<div class="card"><h3>${esc(o.nombre||o.email)}</h3><p>${Object.entries(por2).map(([k,v])=>`${k}: ${v}`).join(" · ")||"Sin servicios"}</p><div class="kp">${kp(m.length,"servicios")}${kp(fm(t),"total")}${kp(fm(pg),"pagado")}${kp(fm(por),"pendiente")}</div>${por>0?`<button class="b" onclick="A.pagar('${o.id}','${q.k}',${por})">Registrar pago de ${fm(por)}</button>`:""}${p.map(x=>`<p class="mut">Pago ${fh(x.t)}: ${fm(x.monto)} <button class="s r" onclick="A.borrar('pagos','${x.id}')">✕</button></p>`).join("")}</div>`}).join("")||"<div class='card'>Aún no hay operadores.</div>"}`};
 V.tarifas=()=>`<div class="card"><h2>Tarifa por servicio</h2><p class="mut">Se aplica al terminar cada servicio. Los servicios ya terminados conservan su pago (puedes editarlo con el botón $ en Servicios).</p>${TIPOS.map(t=>`<label>${t}</label><input id="tf-${t}" type="number" inputmode="decimal" value="${S.tar[t]??""}">`).join("")}<button class="b" onclick="A.tarifas()">GUARDAR TARIFAS</button></div>`;
-V.ops=()=>`<div class="card"><h2>Nuevo operador</h2><label>Nombre</label><input id="on"><label>Correo</label><input id="oe" type="email"><label>Contraseña (mín. 6)</label><input id="op" type="text"><button class="b" onclick="A.nuevoOp()">CREAR OPERADOR</button></div><div class="card"><h3>Cuentas</h3>${S.users.map(u=>`<p>${esc(u.nombre||"")} <span class="mut">${esc(u.email||"")}</span> <span class="chip gr">${esc(u.rol)}</span></p>`).join("")}</div>`;
+V.ops=()=>`<div class="card"><h2>Nuevo operador</h2><label>Nombre</label><input id="on"><label>Correo</label><input id="oe" type="email"><label>Contraseña (mín. 6)</label><input id="op" type="text"><label>Unidad asignada</label><select id="ou"><option value="">Sin asignar</option>${UNIDADES.map(u=>`<option value="${u.id}">${esc(u.nombre)} (${u.placa})</option>`).join("")}</select><button class="b" onclick="A.nuevoOp()">CREAR OPERADOR</button></div><div class="card"><h3>Cuentas</h3>${S.users.map(u=>`<p>${esc(u.nombre||"")} <span class="mut">${esc(u.email||"")}</span> <span class="chip gr">${esc(u.rol)}</span>${u.rol=="operador"?`<select onchange="A.asig('${u.id}',this.value)"><option value="">Sin asignar</option>${UNIDADES.map(x=>`<option value="${x.id}" ${u.unidad==x.id?"selected":""}>${esc(x.nombre)} (${x.placa})</option>`).join("")}</select>`:""}</p>`).join("")}</div>`;
 V.gps=()=>`<div class="card"><h2>GPS de las unidades</h2><p class="mut">Cada dispositivo reporta a su plataforma. Aquí guardas el IMEI de cada unidad.</p>${UNIDADES.map(u=>`<label>${esc(u.nombre)} · IMEI</label><div class="row"><input id="im-${u.id}" value="${esc((S.uni[u.id]||{}).imei||"")}"><button class="s" style="flex:none" onclick="A.imei('${u.id}')">Guardar</button></div>`).join("")}${Object.entries(GPS_LINKS).map(([n,l])=>l?`<a href="${l}" target="_blank"><button class="b">Abrir ${n}</button></a>`:`<p class="mut">${n}: falta la dirección web en config.js</p>`).join("")}</div>`;
 const A=window.A={
+ asig(id,v){updateDoc(doc(db,"usuarios",id),{unidad:v}).then(()=>toast("Unidad asignada")).catch(er)},
  tab(k){tab=k;render();scrollTo(0,0)},q(k){qSel=k;render()},
  async entrar(){try{await signInWithEmailAndPassword(auth,$("em").value.trim(),$("pw").value)}catch(e){aviso="Correo o contraseña incorrectos";render()}},
  salir(){signOut(auth)},
@@ -133,6 +134,6 @@ const A=window.A={
  imei(id){setDoc(doc(db,"unidades",id),{imei:$("im-"+id).value.trim()},{merge:true}).catch(er);toast("Guardado")},
  async nuevoOp(){const n=$("on").value.trim(),e=$("oe").value.trim(),p=$("op").value;if(!n||!e||p.length<6)return toast("Completa nombre, correo y contraseña (6+)");
   try{let a2;try{a2=getApp("sec")}catch(_){a2=initializeApp(firebaseConfig,"sec")}const au=getAuth(a2),c=await createUserWithEmailAndPassword(au,e,p);await signOut(au);
-   await setDoc(doc(db,"usuarios",c.user.uid),{rol:"operador",nombre:n,email:e});toast("Operador creado");["on","oe","op"].forEach(i=>$(i).value="")}catch(x){er(x)}}};
+   await setDoc(doc(db,"usuarios",c.user.uid),{rol:"operador",nombre:n,email:e,unidad:$("ou").value});toast("Operador creado");["on","oe","op"].forEach(i=>$(i).value="")}catch(x){er(x)}}};
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
